@@ -75,6 +75,7 @@ test.describe("Form Success Tests", () => {
     await clickFormSuccess(page, card);
     await fillForm(page);
     await submitForm(page);
+    await expect(page).toHaveURL("/form/success/done");
 
     await expect(
       page.getByRole("heading", { name: "送信が完了しました" }),

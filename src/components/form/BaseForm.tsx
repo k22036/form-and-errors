@@ -1,4 +1,5 @@
 "use client";
+import { unstable_rethrow } from "next/navigation";
 
 import type React from "react";
 import { useState } from "react";
@@ -35,6 +36,8 @@ const BaseForm: React.FC<BaseFormProps> = ({ headerText, submitHandler }) => {
       try {
         await submitHandler(data);
       } catch (error) {
+        // Redirects are framework control flow, not failed submissions.
+        unstable_rethrow(error);
         setSubmitError(true);
         console.error(error);
         return;
