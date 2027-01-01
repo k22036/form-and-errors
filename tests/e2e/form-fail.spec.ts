@@ -62,12 +62,18 @@ test.describe("Form Fail Tests", () => {
   });
 
   test("should work /form/fail?redirect=true", async ({ page }) => {
+    const consoleErrors: string[] = [];
+    page.on("console", (msg) => {
+      if (msg.type() === "error") consoleErrors.push(msg.text());
+    });
+
     const card = page.getByRole("link", {
       name: "/form/fail?redirect=true",
     });
     await clickFormFail(page, card);
     await fillForm(page);
     await submitForm(page);
+    await expect(page).toHaveURL("/form/fail/done");
 
     await expect(
       page.getByRole("heading", { name: "送信に失敗しました" }),
@@ -78,5 +84,6 @@ test.describe("Form Fail Tests", () => {
     await backToTop.click();
     await page.waitForLoadState("load");
     await expect(page).toHaveURL("/");
+    expect(consoleErrors).toEqual([]);
   });
 });
