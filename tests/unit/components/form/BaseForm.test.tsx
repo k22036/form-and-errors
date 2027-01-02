@@ -1,6 +1,12 @@
 import { describe, expect, test, vi } from "bun:test";
 import "@testing-library/jest-dom";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import BaseForm from "@/components/form/BaseForm";
 
 const formValues = {
@@ -31,6 +37,11 @@ const expectFormValues = (values: typeof formValues) => {
   expect(screen.getByLabelText("お問い合わせ内容")).toHaveValue(values.inquiry);
 };
 
+const expectNoSubmitResult = () => {
+  expect(screen.queryByText("送信が完了しました。")).not.toBeInTheDocument();
+  expect(screen.queryByText("送信に失敗しました。")).not.toBeInTheDocument();
+};
+
 describe("BaseForm", () => {
   test("should render form header", () => {
     const headerText = "テストフォーム";
@@ -39,25 +50,38 @@ describe("BaseForm", () => {
     expect(screen.getByText(headerText)).toBeInTheDocument();
   });
 
-  test("should submit form with valid data and reset inputs on success", async () => {
-    const mockSubmit = vi.fn().mockResolvedValue(undefined);
+  test("should show the success result and reset inputs only after submission completes", async () => {
+    const submission = Promise.withResolvers<void>();
+    const mockSubmit = vi.fn().mockReturnValue(submission.promise);
     render(<BaseForm submitHandler={mockSubmit} />);
 
-    fillForm();
-    submitForm();
+    expectNoSubmitResult();
 
-    expect(await screen.findByText("送信が完了しました。")).toBeInTheDocument();
+    fillForm();
+    await act(async () => {
+      submitForm();
+    });
+
     expect(mockSubmit).toHaveBeenCalledTimes(1);
     expect(mockSubmit).toHaveBeenCalledWith(formValues);
+    expectNoSubmitResult();
+    expectFormValues(formValues);
+
+    await act(async () => {
+      submission.resolve();
+    });
+
+    expect(await screen.findByText("送信が完了しました。")).toBeInTheDocument();
     expectFormValues({ name: "", email: "", inquiry: "" });
     expect(screen.queryByText("送信に失敗しました。")).not.toBeInTheDocument();
   });
 
-  test("should retain inputs on failure and reset them after a successful retry", async () => {
+  test("should retain inputs on failure and clear the previous error during a successful retry", async () => {
+    const retry = Promise.withResolvers<void>();
     const mockSubmit = vi
       .fn()
       .mockRejectedValueOnce(new Error("submission failed"))
-      .mockResolvedValueOnce(undefined);
+      .mockReturnValueOnce(retry.promise);
     render(<BaseForm submitHandler={mockSubmit} />);
 
     fillForm();
@@ -67,13 +91,54 @@ describe("BaseForm", () => {
     expectFormValues(formValues);
     expect(screen.queryByText("送信が完了しました。")).not.toBeInTheDocument();
 
+    await act(async () => {
+      submitForm();
+    });
+
+    expect(mockSubmit).toHaveBeenCalledTimes(2);
+    expect(mockSubmit).toHaveBeenNthCalledWith(2, formValues);
+    expectNoSubmitResult();
+    expectFormValues(formValues);
+
+    await act(async () => {
+      retry.resolve();
+    });
+
+    expect(await screen.findByText("送信が完了しました。")).toBeInTheDocument();
+    expectFormValues({ name: "", email: "", inquiry: "" });
+    expect(screen.queryByText("送信に失敗しました。")).not.toBeInTheDocument();
+  });
+
+  test("should clear the previous success during resubmission and retain inputs if it fails", async () => {
+    const resubmission = Promise.withResolvers<void>();
+    const mockSubmit = vi
+      .fn()
+      .mockResolvedValueOnce(undefined)
+      .mockReturnValueOnce(resubmission.promise);
+    render(<BaseForm submitHandler={mockSubmit} />);
+
+    fillForm();
     submitForm();
 
     expect(await screen.findByText("送信が完了しました。")).toBeInTheDocument();
+
+    fillForm();
+    await act(async () => {
+      submitForm();
+    });
+
     expect(mockSubmit).toHaveBeenCalledTimes(2);
     expect(mockSubmit).toHaveBeenNthCalledWith(2, formValues);
-    expectFormValues({ name: "", email: "", inquiry: "" });
-    expect(screen.queryByText("送信に失敗しました。")).not.toBeInTheDocument();
+    expectNoSubmitResult();
+    expectFormValues(formValues);
+
+    await act(async () => {
+      resubmission.reject(new Error("submission failed"));
+    });
+
+    expect(await screen.findByText("送信に失敗しました。")).toBeInTheDocument();
+    expectFormValues(formValues);
+    expect(screen.queryByText("送信が完了しました。")).not.toBeInTheDocument();
   });
 
   test("should clear the previous failure result on an invalid submission", async () => {
