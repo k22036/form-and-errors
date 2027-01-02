@@ -76,6 +76,33 @@ describe("BaseForm", () => {
     expect(screen.queryByText("送信に失敗しました。")).not.toBeInTheDocument();
   });
 
+  test("should clear the previous failure result on an invalid submission", async () => {
+    const mockSubmit = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("submission failed"));
+    render(<BaseForm submitHandler={mockSubmit} />);
+
+    fillForm();
+    submitForm();
+    expect(await screen.findByText("送信に失敗しました。")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("名前"), {
+      target: { value: "" },
+    });
+    submitForm();
+
+    await waitFor(() => {
+      expect(screen.getByText("名前は必須です")).toBeInTheDocument();
+      expect(
+        screen.queryByText("送信に失敗しました。"),
+      ).not.toBeInTheDocument();
+    });
+    expect(mockSubmit).toHaveBeenCalledTimes(1);
+    expect(mockSubmit).toHaveBeenCalledWith(formValues);
+    expect(screen.queryByText("送信が完了しました。")).not.toBeInTheDocument();
+    expectFormValues({ ...formValues, name: "" });
+  });
+
   test("should clear the previous success result on an invalid submission", async () => {
     const mockSubmit = vi.fn().mockResolvedValue(undefined);
     render(<BaseForm submitHandler={mockSubmit} />);
