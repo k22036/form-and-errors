@@ -21,12 +21,14 @@ export class HomePage {
 
   async openForm(kind: FormKind, redirect?: boolean) {
     const path = `/form/${kind}`;
+    const href = redirect === undefined ? path : `${path}?redirect=${redirect}`;
     const name =
       redirect === undefined
         ? `フォーム（${kind === "success" ? "成功" : "失敗"}） ${path}`
-        : `${path}?redirect=${redirect}`;
+        : href;
 
     await this.page.getByRole("link", { name }).click();
+    await this.page.waitForURL(href);
   }
 
   async openErrorPage() {
