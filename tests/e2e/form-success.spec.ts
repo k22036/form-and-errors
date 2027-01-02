@@ -11,16 +11,19 @@ test.describe("Form Success Tests", () => {
       redirect === undefined ? "/form/success" : "/form/success?redirect=false";
 
     test(`should work ${path}`, async ({
+      page,
       homePage,
       inquiryForm,
       resultPage,
     }) => {
       await homePage.goto();
       await homePage.openForm("success", redirect);
+      await expect(page).toHaveURL(path);
       await inquiryForm.fill(validInquiry);
       await inquiryForm.submit();
 
       await expect(inquiryForm.successMessage).toBeVisible();
+      await expect(page).toHaveURL(path);
       await expect(resultPage.returnToTopLink).not.toBeVisible();
     });
   }
