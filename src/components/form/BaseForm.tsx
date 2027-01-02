@@ -9,18 +9,20 @@ import type { InquiryFormField, InquiryFormValues } from "@/lib/types/form";
 import SubmitFail from "./SubmitFail";
 import SubmitSuccess from "./SubmitSuccess";
 
+type SubmitResult = "idle" | "success" | "error";
+
 type BaseFormProps = {
   headerText?: string;
   submitHandler?: (data: InquiryFormValues) => Promise<void> | void;
 };
 
 const BaseForm: React.FC<BaseFormProps> = ({ headerText, submitHandler }) => {
-  const [submitError, setSubmitError] = useState(false);
+  const [submitResult, setSubmitResult] = useState<SubmitResult>("idle");
 
   const {
     register,
     handleSubmit,
-    formState: { errors, isSubmitSuccessful },
+    formState: { errors },
     reset,
   } = useForm<InquiryFormValues>({
     defaultValues: {
@@ -31,24 +33,24 @@ const BaseForm: React.FC<BaseFormProps> = ({ headerText, submitHandler }) => {
   });
 
   const onSubmit: SubmitHandler<InquiryFormValues> = async (data) => {
-    setSubmitError(false);
-    if (submitHandler) {
-      try {
-        await submitHandler(data);
-      } catch (error) {
-        // Redirects are framework control flow, not failed submissions.
-        unstable_rethrow(error);
-        setSubmitError(true);
-        console.error(error);
-        return;
-      }
+    setSubmitResult("idle");
+    try {
+      await submitHandler?.(data);
+    } catch (error) {
+      // Redirects are framework control flow, not failed submissions.
+      unstable_rethrow(error);
+      setSubmitResult("error");
+      console.error(error);
+      return;
     }
+    // reset() clears the submission flags managed by React Hook Form.
     reset();
+    setSubmitResult("success");
   };
 
   return (
     <form
-      onSubmit={handleSubmit(onSubmit)}
+      onSubmit={handleSubmit(onSubmit, () => setSubmitResult("idle"))}
       className="max-w-md mx-auto bg-white dark:bg-zinc-900 p-8 rounded-lg shadow-md space-y-6"
     >
       {headerText && (
@@ -100,8 +102,8 @@ const BaseForm: React.FC<BaseFormProps> = ({ headerText, submitHandler }) => {
       >
         送信
       </button>
-      {!submitError && isSubmitSuccessful && <SubmitSuccess />}
-      {submitError && <SubmitFail />}
+      {submitResult === "success" && <SubmitSuccess />}
+      {submitResult === "error" && <SubmitFail />}
     </form>
   );
 };
