@@ -1,35 +1,21 @@
-import { errors, expect, test } from "@playwright/test";
+import { errors } from "@playwright/test";
 import { errorDefinitions } from "@/lib/constants/errors";
-
-test.afterEach(async ({ page }, testInfo) => {
-  if (testInfo.status !== testInfo.expectedStatus) {
-    const screenshot = await page.screenshot({ fullPage: true });
-    await testInfo.attach("screenshot", {
-      body: screenshot,
-      contentType: "image/png",
-    });
-  }
-});
+import { expect, test } from "./fixtures/test";
 
 test.describe("API Error Tests", () => {
-  test.beforeEach(async ({ page }) => {
-    await page.goto("/");
-  });
-
   for (const errorDef of errorDefinitions) {
     test(`should return error for status ${errorDef.status}`, async ({
       page,
+      homePage,
     }) => {
-      const card = page.getByRole("link", {
-        name: `/api/error?status=${errorDef.status}`,
-      });
+      await homePage.goto();
       const [response] = await Promise.all([
         page.waitForResponse(
           (response) =>
             response.request().isNavigationRequest() &&
             new URL(response.url()).pathname === "/api/error",
         ),
-        card.click(),
+        homePage.openApiError(errorDef.status),
       ]);
 
       expect(response.status()).toBe(errorDef.status);
@@ -41,7 +27,10 @@ test.describe("API Error Tests", () => {
   }
 });
 
-test("API links do not send requests before activation", async ({ page }) => {
+test("API links do not send requests before activation", async ({
+  page,
+  homePage,
+}) => {
   const apiRequests: string[] = [];
 
   // Intercept API calls so a regression cannot start the real 60-second timeout.
@@ -50,14 +39,9 @@ test("API links do not send requests before activation", async ({ page }) => {
     await route.fulfill({ json: { message: "Timeout completed" } });
   });
 
-  await page.goto("/");
-  const apiLinks = page.getByRole("link", { name: /\/api\/(error|timeout)/ });
-  await expect(apiLinks).toHaveCount(errorDefinitions.length + 1);
-
-  for (const link of await apiLinks.all()) {
-    await link.scrollIntoViewIfNeeded();
-    await link.hover();
-  }
+  await homePage.goto();
+  await expect(homePage.apiLinks).toHaveCount(errorDefinitions.length + 1);
+  await homePage.hoverApiLinks();
 
   // Observe the absence of deferred prefetch requests, including those
   // collected before the observation window.
@@ -66,10 +50,9 @@ test("API links do not send requests before activation", async ({ page }) => {
   ).rejects.toThrow(errors.TimeoutError);
   expect(apiRequests).toEqual([]);
 
-  const timeoutLink = page.getByRole("link", { name: /\/api\/timeout/ });
   const [request] = await Promise.all([
     page.waitForRequest("**/api/timeout"),
-    timeoutLink.click(),
+    homePage.openApiTimeout(),
   ]);
   expect(request.isNavigationRequest()).toBe(true);
   await expect(page).toHaveURL("/api/timeout");
